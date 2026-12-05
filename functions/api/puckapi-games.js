@@ -1,5 +1,6 @@
 import {authenticate,ACCESS_IDENTITY,securityHeaders,denied} from '../../lib/access.js';
 const PUCK_PERIOD='puckapi-activation-2026-11-04',PUCK_CAP=200;
+const interruptedStates=new Set(['PPD','POSTPONED','TBD','CNCL','CANCELLED','CANCELED','SUSP']);
 const codes=new Set(['ANA','BOS','BUF','CGY','CAR','CHI','COL','CBJ','DAL','DET','EDM','FLA','LAK','MIN','MTL','NSH','NJD','NYI','NYR','OTT','PHI','PIT','SJS','SEA','STL','TBL','TOR','UTA','VAN','VGK','WSH','WPG']);
 const puckHash=async s=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)))).map(x=>x.toString(16).padStart(2,'0')).join('');
 const puckReply=(v,status=200)=>securityHeaders(Response.json(v,{status}));
@@ -7,10 +8,10 @@ export function normalizePuckGames(raw){
  const rows=Array.isArray(raw?.games)?raw.games:Array.isArray(raw?.data?.games)?raw.data.games:Array.isArray(raw?.data)?raw.data:null;
  if(!rows||rows.length>=500)throw Error('Complete bounded game list required');const seen=new Set();
  return rows.map(g=>{
-  const id=String(g.id);if(!/^202602\d{4}$/.test(id)||seen.has(id)||String(g.season)!=='20262027'||g.gameType!=='regular'||!codes.has(g.homeTeam)||!codes.has(g.awayTeam)||g.homeTeam===g.awayTeam||!/^\d{4}-\d{2}-\d{2}$/.test(g.gameDate)||!Number.isFinite(Date.parse(g.gameDate))||!['FUT','PRE','LIVE','CRIT','FINAL','OFF'].includes(g.gameState))throw Error('Invalid game identity');seen.add(id);
+  const id=String(g.id);if(!/^202602\d{4}$/.test(id)||seen.has(id)||String(g.season)!=='20262027'||g.gameType!=='regular'||!codes.has(g.homeTeam)||!codes.has(g.awayTeam)||g.homeTeam===g.awayTeam||!/^\d{4}-\d{2}-\d{2}$/.test(g.gameDate)||!Number.isFinite(Date.parse(g.gameDate))||(!['FUT','PRE','LIVE','CRIT','FINAL','OFF'].includes(g.gameState)&&!interruptedStates.has(g.gameState)))throw Error('Invalid game identity');seen.add(id);
   const final=['FINAL','OFF'].includes(g.gameState);if(final&&(!Number.isSafeInteger(g.homeScore)||!Number.isSafeInteger(g.awayScore)||g.homeScore<0||g.awayScore<0||g.homeScore>30||g.awayScore>30||g.homeScore===g.awayScore))throw Error('Unverified final score');
   const period=g.lastPeriodType||g.periodDescriptor?.periodType;
-  return {id,season:'20262027',gameDate:g.gameDate,homeTeam:g.homeTeam,awayTeam:g.awayTeam,gameType:'regular',gameState:g.gameState,homeScore:final?g.homeScore:null,awayScore:final?g.awayScore:null,sourceStartTime:typeof g.startTime==='string'?g.startTime:null,startTimezoneVerified:false,finalPeriodType:['REG','OT','SO'].includes(period)?period:null};
+  return {id,season:'20262027',gameDate:g.gameDate,homeTeam:g.homeTeam,awayTeam:g.awayTeam,gameType:'regular',gameState:interruptedStates.has(g.gameScheduleState)?g.gameScheduleState:g.gameState,homeScore:final?g.homeScore:null,awayScore:final?g.awayScore:null,sourceStartTime:typeof g.startTime==='string'?g.startTime:null,startTimezoneVerified:false,finalPeriodType:['REG','OT','SO'].includes(period)?period:null};
  });
 }
 export async function onRequestGet(context){
