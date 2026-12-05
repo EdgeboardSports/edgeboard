@@ -6,6 +6,11 @@ const old=globalThis.fetch;try{
  const call=v=>onRequestGet({request:new Request('https://edgeboard-8fl.pages.dev/api/puckapi-games?view='+v),env,data});
  let r=await call('status');assert.equal(r.status,200);assert.equal(calls,0);r=await call('recent');assert.equal(r.status,200);let d=await r.json();assert(d.persisted&&d.readBack);assert.equal(d.creditsReserved,5);assert.equal(calls,1);assert.equal(d.snapshot.games[0].finalPeriodType,null);assert.equal(d.snapshot.games[0].startTimezoneVerified,false);assert(!JSON.stringify(d).includes(secret));
  r=await call('recent');d=await r.json();assert(d.cached);assert.equal(d.providerRequests,0);assert.equal(calls,1);assert.equal((await call('invalid')).status,400);assert.equal(calls,1);assert.throws(()=>sql.exec('DELETE FROM puckapi_evidence'),/append-only/);assert.throws(()=>sql.exec("UPDATE puckapi_evidence SET payload='{}'"),/append-only/);
+ const sample={season:'20262027',gameDate:'2026-11-14',gameType:'regular',homeTeam:'BOS',awayTeam:'VGK'};
+ const states=normalizePuckGames({games:[{...sample,id:'2026020301',gameState:'FUT'},{...sample,id:'2026020302',gameState:'PPD'},
+  {...sample,id:'2026020303',gameState:'FUT',gameScheduleState:'CNCL'}]}).map(g=>g.gameState);
+ assert.deepEqual(states,['FUT','PPD','CNCL']);
+ assert.throws(()=>normalizePuckGames({games:[{...sample,id:'2026020301',gameState:'unexpected'}]}));
  assert.deepEqual(normalizePuckGames({data:{games:[]}}),[]);assert.deepEqual(normalizePuckGames({data:[]}),[]);assert.throws(()=>normalizePuckGames({data:'bad'}));
  console.log('PuckAPI source: fixed authenticated endpoint, zero-cost status/cache reads, atomic reservations, private readback, append-only receipts, key redaction and unknown period/timezone preservation passed.');
 }finally{globalThis.fetch=old;sql.close()}
